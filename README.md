@@ -2,10 +2,12 @@
 
 A Kindle-style reader for PDF books, as an installable web app (PWA).
 
+**Open the app: https://sriman97.github.io/reflow/**
+
 Reflow rebuilds paragraphs, headings and chapters from a PDF, so you can change the font, size, spacing, margins and theme. It works offline after the first visit. Your books stay on your device (IndexedDB); nothing is uploaded.
 
 ## Install on a phone
-1. Open the GitHub Pages link in Chrome or Safari.
+1. Open https://sriman97.github.io/reflow/ in Chrome or Safari.
 2. Share → **Add to Home Screen**.
 3. Open Reflow from the home screen icon.
 
