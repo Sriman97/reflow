@@ -1,5 +1,5 @@
 /* ==CORE-START== : PDF → reflowable blocks */
-const CORE_VERSION = 21;
+const CORE_VERSION = 22;
 
 function median(a){ if(!a.length) return 0; const b=[...a].sort((x,y)=>x-y); return b[b.length>>1]; }
 function pct(a,p){ if(!a.length) return 0; const b=[...a].sort((x,y)=>x-y); return b[Math.min(b.length-1,Math.floor(p*b.length))]; }
@@ -330,7 +330,7 @@ function buildBlocks(pages){
     if(cur){
       const head = cur.t==='h1'||cur.t==='h2';
       const txt = head ? cur.text.trim() : collapseMarks(cur.raw||'').trim();
-      if(cur.text.trim()){ cur.text=txt; delete cur.raw; delete cur.x; delete cur.n; delete cur.hang; blocks.push(cur); }
+      if(cur.text.trim()){ cur.text=txt; delete cur.raw; delete cur.x; delete cur.n; delete cur.hang; delete cur.key; blocks.push(cur); }
       cur=null;
     }
     while(pendingFigs.length) blocks.push(pendingFigs.shift());
@@ -361,6 +361,13 @@ function buildBlocks(pages){
   const words = t => t.split(' ').length;
   const headish = L => L.text.length<=90 && words(L.text)<=14 && !/[,;]$/.test(L.text) && !/[a-z]{2}\.$/.test(L.text);
   let prevPageEnd = 1;   // y/h of the last line on the previous text page (0 = bottom)
+  let prevToc = false;   // the previous page was a printed table of contents
+  const lineKey = L => (L.raw.match(/^\uE006(p:[^\uE007]*)\uE007/)||[])[1] || null;   // internal link at the start of a line
+  // A dedication or epigraph set in bold is not a heading: a sentence with a comma, or a line in parentheses.
+  const notHead = L => /^[(\[]/.test(L.text) || /^[a-z]/.test(L.text) || (words(L.text)>=7 && /,\s+[a-z]/.test(L.text));
+  // "1. Strategic planning. 2. Strategy. 3. Game theory." is a run-in list inside a line, not a list item.
+  const nums = t => [...t.matchAll(/(?:^|\s)(\d{1,3})[.)]\s/g)].map(m=>+m[1]);
+  const runIn = t => { const n=nums(t); return n.length>=2 && n.every((v,k)=>!k || v===n[k-1]+1); };
 
   const figBlock=(pg,pi,r)=>({t:'fig', page:pi, box:[r.x0,r.y0,r.x1,r.y1].map(v=>Math.round(v*10)/10), pw:Math.round(pg.w), ph:Math.round(pg.h)});
   pages.forEach((pg,pi)=>{
@@ -377,8 +384,14 @@ function buildBlocks(pages){
     const firstL=(cols.find(c=>c.length)||[])[0];
     const sink = firstL ? (pg.h-firstL.y)/pg.h : 0;
     const allL=cols.flat();
-    const tocPage = cols.some(c=>c.some(L=>/^(table of )?contents$|^index$/i.test(L.text.trim())))
-      || (allL.length>=8 && allL.filter(L=>/\s(\d{1,4}|[ivxlc]{1,6})$/.test(L.text)).length > allL.length*0.6);   // lines ending in page numbers
+    const linked = allL.filter(L=>lineKey(L)).length;
+    const endsNum = /\s(\d{1,4}|[ivxlc]{1,6})$/, pageNums = allL.length>=4 && allL.filter(L=>endsNum.test(L.text)).length > allL.length*0.5;
+    const tocTitle = L => /^(table of )?contents$/i.test(L.text.trim());
+    const tocPage = cols.some(c=>c.some(L=>tocTitle(L)||/^index$/i.test(L.text.trim())))
+      || (allL.length>=8 && allL.filter(L=>/\s(\d{1,4}|[ivxlc]{1,6})$/.test(L.text)).length > allL.length*0.6)   // lines ending in page numbers
+      || (allL.length>=5 && linked > allL.length*0.6) || (prevToc && allL.length && linked > allL.length*0.4);   // lines that link into the book
+    const tocLinks = tocPage && !cols.some(c=>c.some(L=>/^index$/i.test(L.text.trim()))) && (linked>=3 || cols.some(c=>c.some(tocTitle)));
+    prevToc = tocPage && linked>=3;
     for(const ls of cols){
       if(!ls.length) continue;
       const bodyLs=ls.filter(L=>near(L.size));
@@ -386,6 +399,7 @@ function buildBlocks(pages){
       const left=pct(ref.map(L=>L.x0),0.15), right=pct(ref.map(L=>L.x1),0.85);
       const colW=Math.max(right-left, body*10);
       const indented = L => L.x0-left > body*0.8 && L.x0-left < colW*0.4;
+      const tocLeft = Math.min(...ls.map(L=>L.x0));
       let prev=null;
       for(let j=0;j<ls.length;j++){
         const L=ls[j], nx=ls[j+1];
@@ -407,8 +421,29 @@ function buildBlocks(pages){
           if(cur.page===pi){ const b=cur.box; b[0]=Math.min(b[0],L.x0); b[1]=Math.min(b[1],L.y-L.size*0.3); b[2]=Math.max(b[2],L.x1); b[3]=Math.max(b[3],L.y+L.size); }
           prev=L; continue;
         }
+        // Printed contents: one entry per line. A wrapped title continues only when it links to the same place,
+        // or (without links) when it is indented under its entry or clearly unfinished.
+        if(tocLinks){
+          const key=lineKey(L), gapOK = prev && gapB <= lead*1.6 && gapB >= 0;
+          if(tocTitle(L)){ flush(); cur={t:'h2', text:'', page:pi}; append(L); flush(); prev=L; continue; }
+          const unfinished = prev && /([,:;&–—-]|\b(and|or|of|the|to|in|for|a|an|on|with))$/i.test(prev.text);
+          const cont = cur && cur.t==='toc' && cur.page===pi && gapOK &&
+            !(key && key!==cur.key) && !listRe.test(L.text) && !/^\d{1,3}\.\S/.test(L.text) && !chapRe.test(L.text) &&
+            (/^[a-z]/.test(L.text) || unfinished || (L.x0 > cur.x + body*0.4 && (key || (pageNums && !endsNum.test(prev.text)))));
+          if(cont){ append(L); prev=L; continue; }
+          const o=L.x0-tocLeft;
+          flush(); cur={t:'toc', lvl: o < body*0.8 ? 0 : (o < body*3.2 ? 1 : 2), x:L.x0, key, text:'', page:pi}; append(L);
+          prev=L; continue;
+        }
         let kind=null;
         const standsOut = alone || (!prev && gapA>lead*1.2);
+        if(!tocPage && rel<1.6 && notHead(L) && (rel>=1.12 || (rel>=1.05 && L.bold) || (L.bold && headish(L)))){
+          // Looks like a heading but reads like a sentence (a dedication, an epigraph): keep it as text, centered if it is.
+          const cen = Math.abs((L.x0+L.x1)/2 - pg.w/2) < body*2 || Math.abs((L.x0+L.x1)/2-(left+right)/2) < body*1.2 && L.x0-left > body*2;
+          if(cur && cur.t==='c' && cur.page===pi && prev && gapB>=0 && gapB<=lead*2){ cur.text+='\n'+L.text; cur.raw+='\n'+L.raw; }
+          else { flush(); cur={t:cen?'c':'p', text:'', page:pi}; append(L); }
+          prev=L; continue;
+        }
         if(tocPage) kind=null;
         else if((rel>=1.12 || (rel>=1.05 && L.bold)) && L.text.length<140) kind = rel>=1.6 ? 'h1' : 'h2';
         else if(headish(L)){
@@ -430,7 +465,8 @@ function buildBlocks(pages){
         const gapOK = prev && gapB <= lead*1.45 && gapB >= 0;
         const prevEnded = !prev || !gapOK || terminal.test(prev.text) || prev.x1 < right - body*2;
         const hyphenCont = prev && gapOK && /[A-Za-z]-$/.test(prev.text) && /^[a-z]/.test(L.text);
-        const lm = !hyphenCont && (L.text.match(listRe) || L.text.match(/^(\d{1,3}\.)(?=[A-Z“"‘(\[])/));
+        let lm = !hyphenCont && (L.text.match(listRe) || L.text.match(/^(\d{1,3}\.)(?=[A-Z“"‘(\[])/));
+        if(lm && /^\d/.test(lm[1]) && (runIn(L.text) || (prev && gapOK && runIn(prev.text) && parseInt(lm[1])===nums(prev.text).pop()+1))) lm=null;
         const lvlOf = o => o < body*0.8 ? 0 : (o < paraIndent + body*2.4 ? 1 : 2);
         if(lm && prevEnded){
           flush();
@@ -550,12 +586,14 @@ function fmt(t){
   if(ln) out+='</a>';
   return out;
 }
+// File names as titles: "The Art of Strategy_ A Game Theorist's Guide-1" -> "The Art of Strategy: A Game Theorist's Guide".
+const bookTitle = n => String(n||'').replace(/_\s+/g,': ').replace(/_/g,' ').replace(/\s*(-\d{1,2}|\(\d{1,2}\))$/,'').replace(/\s+/g,' ').trim() || 'Book';
 const plain = t => (t||'').replace(/\uE006[^\uE007]*\uE007|[\uE000-\uE00E]/g,'');
 
 /* ---------- library ---------- */
 async function renderLibrary(){
   const metas=(await DB.all('meta')).sort((a,b)=>(b.opened||0)-(a.opened||0));
-  $('books').innerHTML = metas.map(m=>`<div class="book" data-id="${esc(m.id)}"><div class="nm"><div class="t">${esc(m.name)}</div><div class="bar"><i style="width:${Math.round((m.pct||0)*100)}%"></i></div><div class="pc">${Math.round((m.pct||0)*100)}% read</div></div><button data-del="${esc(m.id)}" title="Remove">×</button></div>`).join('');
+  $('books').innerHTML = metas.map(m=>`<div class="book" data-id="${esc(m.id)}"><div class="nm"><div class="t">${esc(bookTitle(m.name))}</div><div class="bar"><i style="width:${Math.round((m.pct||0)*100)}%"></i></div><div class="pc">${Math.round((m.pct||0)*100)}% read</div></div><button data-del="${esc(m.id)}" title="Remove">×</button></div>`).join('');
 }
 $('books').addEventListener('click', async e=>{
   const del=e.target.closest('[data-del]');
@@ -606,14 +644,14 @@ async function openBook(id,name,buf,safe){
       if(!safe) await DB.put('cache',cache);
     }
     step='show';
-    S.id=id; S.name=name; S.blocks=cache.blocks; S.toc=cache.toc;
+    S.id=id; S.name=bookTitle(name); S.blocks=cache.blocks; S.toc=cache.toc;
     S.meta = (await DB.get('meta',id)) || {id,name,pos:0,pct:0};
     S.meta.opened=Date.now(); DB.put('meta',S.meta);
     { const ps=S.blocks.filter(b=>b.t==='p'&&!b.small); S.blockStyle = ps.length>20 && ps.filter(b=>b.ind).length < ps.length*0.25; }
     S.cum=[]; let c=0; for(const b of S.blocks){ S.cum.push(c); c+= b.text? b.text.length : 400; } S.total=Math.max(1,c);
     buildSections();
     $('lib').classList.add('hidden'); $('reader').classList.remove('hidden'); hideLoading();
-    $('ttl').textContent=name; $('hdrL').textContent=name;
+    $('ttl').textContent=S.name; $('hdrL').textContent=S.name;
     applySettings(false);
     if(!S.blocks.length){ content.innerHTML=''; openOriginal(0); return; }
     const b0=Math.min(S.meta.pos||0, S.blocks.length-1); show(b0, S.meta.off||0);
@@ -702,8 +740,11 @@ function applySettings(relayout=true){
 
 function layoutDims(){
   content.classList.toggle('blk', !!S.blockStyle);
-  const m=+S.set.margin, top=40, bot=38;
-  S.W=Math.floor(window.innerWidth-2*m); S.H=Math.floor(window.innerHeight-top-bot);
+  const top=40, bot=38;
+  // On a wide screen (iPad, desktop) keep lines to a readable length (about 40 em) and center the page.
+  S.W=Math.floor(Math.min(window.innerWidth-2*S.set.margin, S.set.size*40)); S.H=Math.floor(window.innerHeight-top-bot);
+  const m=Math.floor((window.innerWidth-S.W)/2);
+  document.documentElement.style.setProperty('--m', m+'px');   // header and footer line up with the text
   if(isScroll()){
     viewport.style.cssText=`left:0;top:${top}px;width:100%;height:${S.H}px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 ${m}px`;
     content.style.width=S.W+'px'; content.style.height='auto';
@@ -731,6 +772,7 @@ function blockHTML(b,i){
   if(b.t==='q') return `<p class="q l${b.lvl||1}" data-i="${i}">${fmt(b.text)}</p>`;
   if(b.t==='pre') return `<pre class="code" data-i="${i}" data-p="${b.page}" data-box="${b.box?b.box.join(','):''}">${esc(b.text)}</pre>`;
   if(b.t==='c') return `<p class="c" data-i="${i}">${fmt(b.text)}</p>`;
+  if(b.t==='toc') return `<p class="toc l${b.lvl||0}" data-i="${i}">${fmt(b.text)}</p>`;
   return `<p data-i="${i}" class="${b.ind?'':'ni'}${b.small?' small':''}">${fmt(b.text)}</p>`;
 }
 

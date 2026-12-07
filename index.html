@@ -63,6 +63,9 @@ button.primary,label.primary{background:var(--accent);color:#fff;border:none}
 #content p.q{text-indent:0;margin:.5em 0 .5em 1.6em}
 #content p.q.l2{margin-left:3em}
 #content p.c{text-indent:0;text-align:center;margin:.6em 0}
+#content p.toc{text-indent:-1.2em;padding-left:1.2em;text-align:left;hyphens:none;-webkit-hyphens:none;margin:.3em 0}
+#content p.toc.l1{margin-left:1.3em}#content p.toc.l2{margin-left:2.6em}
+#content p.toc a.il{background:none;padding:0}
 #content pre.code{font:.7em/1.5 ui-monospace,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;white-space:pre-wrap;overflow-wrap:anywhere;text-indent:0;text-align:left;
   margin:.7em 0;padding:.7em .8em;border-radius:6px;background:rgba(0,0,0,.045);border-left:3px solid var(--line);tab-size:4;hyphens:none;-webkit-hyphens:none}
 body.dark #content pre.code{background:rgba(255,255,255,.06)}
@@ -111,7 +114,8 @@ body.sepia .fig canvas,body.sepia #oCan{filter:sepia(.3)}
 #top{top:0;border-bottom:1px solid var(--line);padding-top:max(10px,env(safe-area-inset-top))}
 #bot{bottom:0;border-top:1px solid var(--line);flex-direction:column;align-items:stretch;padding-bottom:max(12px,env(safe-area-inset-bottom))}
 #top.off{transform:translateY(-110%)}#bot.off{transform:translateY(110%)}
-#top .ttl{flex:1;min-width:0;font:600 14px var(--ff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+#top .ttl{flex:1;min-width:0;font:500 14px var(--ff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;padding:0 10px}
+#top>button{flex:none;white-space:nowrap}
 #top button{border:none;padding:6px 8px}
 #slider{width:100%;accent-color:var(--accent)}
 #botLbl{font-size:12px;color:var(--muted);text-align:center}
@@ -143,7 +147,7 @@ body.sepia .fig canvas,body.sepia #oCan{filter:sepia(.3)}
   <input id="file" type="file" accept="application/pdf,.pdf" class="hidden">
   <div id="books"></div>
   <p class="note">Tip: you can also drop a PDF anywhere on this page. Your books stay on this device, in this browser. Nothing is uploaded. Best results: text-based PDFs (not scans) with one or two columns. Figures show as a link to the original page.</p>
-  <p class="note" style="margin-top:8px">Version 20261114-0929</p>
+  <p class="note" style="margin-top:8px">Version 20261207-2140</p>
 </div>
 
 <div id="load" class="hidden"><div class="msg" id="loadMsg">Opening…</div><div class="pb"><i id="loadBar"></i></div></div>
