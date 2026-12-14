@@ -2,7 +2,7 @@
 // Keeps the last 80 errors and app steps on this device (localStorage), so a problem can be looked at after it happens,
 // even after a reload or a crash. Nothing leaves the device unless you tap "Report a problem" and choose to share it.
 // Loaded first, before PDF.js and reader.js, so it also catches errors while the app starts.
-const APP_VERSION = '20261114-1700';   // must match CACHE in sw.js (tests/debuglog_smoke.js checks this)
+const APP_VERSION = '20261214-0335';   // must match CACHE in sw.js (tests/debuglog_smoke.js checks this)
 
 const RLOG = (() => {
   const KEY = 'reflow.log', MAX = 80, started = Date.now();
